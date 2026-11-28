@@ -143,6 +143,9 @@ local function readLine(f, t)
   if low:find("while drinking", 1, true) then f.drinking = true end
   if low:find("well fed", 1, true) then f.wellFed = true end
   if low:find("use: restores", 1, true) then f.restores = true end
+  -- "Use: ..." in the client's language (ITEM_SPELL_TRIGGER_ONUSE)
+  local onUse = type(ITEM_SPELL_TRIGGER_ONUSE) == "string" and ITEM_SPELL_TRIGGER_ONUSE or "Use:"
+  if t:sub(1, #onUse) == onUse then f.use = true end
   if not f.bagSlots then
     if slotPattern == nil then
       local c = type(CONTAINER_SLOTS) == "string" and CONTAINER_SLOTS or "%d Slot %s"
@@ -431,6 +434,9 @@ local function advise(id, link, f)
   end
   if classID == 13 then return with(L["Keep"], L["a key"]), "keep" end
   if classID == 7 or (classID == 15 and (subID == 0 or subID == 4)) then
+    -- something you can use (a sleeping bag, a toy, a teleport item): never "sell" just because a merchant buys it
+    local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    if f.use or (getSpell and getSpell(id)) then return with(L["Keep"], L["you can use it"]), "keep" end
     local text, k = sell(id, price, count, bound, classID == 7 and 2 or quality)
     if text then return text, k end
   end

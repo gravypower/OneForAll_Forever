@@ -9,7 +9,7 @@ local L = FLT.L or setmetatable({}, { __index = function(_, k) return k end }) -
 --  * at the mailbox: "Mail 4 items to Banky" - fills the name and attaches the items; you click Send yourself.
 --    To the bank alt (QoL bankAlt, a name the player typed): "Send 12 items to Banky" sends the mail at once.
 -- Quality of Life > Tooltips > "Bag advice buttons" (QoL key bagAdviceButtons, needs "Bag advice"), off by default.
--- The button shows what it will take when the mouse is over it.
+-- The button shows what it will take when the mouse is over it. It sits above the window; Shift + drag moves it.
 
 local BA = FLT.BagAdvice
 if not BA then return end
@@ -172,7 +172,28 @@ local function refresh()
   if not button then
     button = CreateFrame("Button", "OneForAllBagActionButton", UIParent, "UIPanelButtonTemplate")
     button:SetHeight(24); button:SetFrameStrata("HIGH")
-    button:SetScript("OnClick", function() if FLT.SafeCall then FLT.SafeCall("BagActions", click) else click() end end)
+    button:SetScript("OnClick", function(_, mouse)
+      if mouse == "RightButton" then -- Shift + right-click: back to its place above the window
+        if IsShiftKeyDown and IsShiftKeyDown() and type(OneForAllDB) == "table" and OneForAllDB.bagActionPos then
+          OneForAllDB.bagActionPos[place or ""] = nil; AC.Refresh()
+        end
+        return
+      end
+      if FLT.SafeCall then FLT.SafeCall("BagActions", click) else click() end
+    end)
+    if button.RegisterForClicks then button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    -- Shift + drag moves it; the position is kept per place (merchant / bank / mailbox)
+    button:SetMovable(true); button:SetClampedToScreen(true); button:RegisterForDrag("LeftButton")
+    button:SetScript("OnDragStart", function(self) if IsShiftKeyDown and IsShiftKeyDown() then self.ofaMoving = true; self:StartMoving() end end)
+    button:SetScript("OnDragStop", function(self)
+      if not self.ofaMoving then return end
+      self.ofaMoving = nil; self:StopMovingOrSizing()
+      local pt, _, rp, x, y = self:GetPoint(1)
+      if place and type(OneForAllDB) == "table" then
+        OneForAllDB.bagActionPos = OneForAllDB.bagActionPos or {}
+        OneForAllDB.bagActionPos[place] = { pt, rp, x, y }
+      end
+    end)
     button:SetScript("OnEnter", function(self)
       local pl = PLACES[place]; if not pl then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -187,6 +208,7 @@ local function refresh()
           or L["Fills the name and attaches the items. You click Send."], 0.7, 0.7, 0.7, true)
       end
       if place == "merchant" then GameTooltip:AddLine(L["Asks before it sells."], 0.7, 0.7, 0.7, true) end
+      GameTooltip:AddLine(L["Shift + drag to move it, Shift + right-click to put it back."], 0.5, 0.5, 0.5, true)
       GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -194,10 +216,15 @@ local function refresh()
   button:SetText("OFA: " .. p.label(list))
   local fs = button.GetFontString and button:GetFontString()
   button:SetWidth(math.max(140, (fs and fs.GetStringWidth and fs:GetStringWidth() or 120) + 28))
-  -- under the game's window; with a bag addon that replaces it (window not shown): top of the screen
+  -- where the player dragged it; else above the game's window, at its right (under it the bags and other addons'
+  -- tabs are in the way); with a bag addon that replaces the window (not shown): top of the screen
   local f = p.frame()
+  local pos = type(OneForAllDB) == "table" and type(OneForAllDB.bagActionPos) == "table" and OneForAllDB.bagActionPos[place]
+  if button.ofaMoving then button:Show(); return end
   button:ClearAllPoints()
-  if shown(f) then button:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 12, -2) else button:SetPoint("TOP", UIParent, "TOP", 0, -140) end
+  if type(pos) == "table" then button:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+  elseif shown(f) then button:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -4, 2)
+  else button:SetPoint("TOP", UIParent, "TOP", 0, -140) end
   button:Show()
 end
 AC.Refresh = refresh
