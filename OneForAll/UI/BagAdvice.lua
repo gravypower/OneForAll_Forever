@@ -305,9 +305,28 @@ local function advise(id, link, f)
     if can and not kind then return nil end -- no Value yet (no item data): better no advice than a wrong one
     local text, k = sell(id, price, count, bound, quality)
     local why = can and L["not an upgrade for you"] or L["your class cannot use it"]
+    -- disenchanting: what the dust, essences and shards are worth at auction house prices (QoL.DisenchantValue,
+    -- needs Auctionator), against the best of merchant and auction house
+    local de = FLT.QoL and FLT.QoL.DisenchantValue and FLT.QoL.DisenchantValue(id)
+    de = de and de * count or nil
+    local SU = FLT.SkillUp
+    local ah = not bound and SU and SU.HasAuctionator and SU.HasAuctionator() and SU.AHPrice and SU.AHPrice(id)
+    local other = math.max(price * count, ah and ah * count * 0.95 or 0)
     if mySkill("Enchanting") and quality >= 2 and (classID == 2 or classID == 4) then
       A.act, A.choice = nil, true -- your choice: no button sells it, and it is not sent to the bank alt
+      if de and de > other then
+        return with(string.format(L["Disenchant it (about %s)"], money(de)), why), "sell"
+      elseif de and text then
+        return with(text, string.format(L["%s, disenchanting gives only about %s"], why, money(de))), "sell"
+      end
       return with(text and (L["Disenchant it"] .. " / " .. text) or L["Disenchant it"], why), "sell"
+    end
+    if de and de > other then
+      -- not an enchanter: an alt who is, else at least the number
+      local alt, an = nil, nil
+      if not bound then alt, an = altWith("Enchanting") end
+      if alt then return with(mailTo(alt, an), string.format(L["to disenchant, about %s"], money(de))), "keep" end
+      if text and not bound then return with(text, string.format(L["%s, an enchanter gets about %s out of it"], why, money(de))), k end
     end
     if text then return with(text, why), k end
     return nil
